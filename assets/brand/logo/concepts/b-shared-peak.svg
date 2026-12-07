@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 120" role="img" aria-label="Bonton concept B: shared peak">
+  <!-- A mountain cut into three shares; the middle share holds the sunlit summit. -->
+  <path fill="#1E5B4A" d="M10 100 L40.5 51.2 L40.5 100 Z"/>
+  <path fill="#E59A2F" d="M46.5 41.6 L60 20 L73.5 41.6 L73.5 100 L46.5 100 Z"/>
+  <path fill="#1E5B4A" d="M79.5 51.2 L110 100 L79.5 100 Z"/>
+</svg>

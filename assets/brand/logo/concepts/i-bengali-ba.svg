@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 120" role="img" aria-label="Bonton concept I: Bengali letter ba">
+  <!-- Draft lettermark of Bengali "ba" (first letter of বণ্টন); the bowl is split into two shares. Check with a Bengali reader. -->
+  <rect fill="#1E5B4A" x="12" y="16" width="96" height="12" rx="3"/>
+  <rect fill="#1E5B4A" x="86" y="16" width="14" height="90" rx="3"/>
+  <path fill="#1E5B4A" d="M24 34 L86 34 L86 64 Z"/>
+  <path fill="#E59A2F" d="M30 46 L86 72 L86 100 L52 100 Z"/>
+</svg>

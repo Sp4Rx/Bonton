@@ -62,6 +62,18 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
+        <!-- Sync POC test harness: a second launcher icon. Remove before release. -->
+        <activity
+            android:name=".syncpoc.SyncLabActivity"
+            android:exported="true"
+            android:label="Bonton Sync Lab"
+            android:taskAffinity="com.example.synclab"
+            android:theme="@style/Theme.MyApplication">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>
     </application>
 
 </manifest>
