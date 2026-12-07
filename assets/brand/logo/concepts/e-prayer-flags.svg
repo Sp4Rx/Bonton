@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 120" role="img" aria-label="Bonton concept E: prayer-flag shares">
+  <!-- Three equal prayer flags on one string: equal shares, one trail. -->
+  <path d="M10 34 Q60 54 110 34" fill="none" stroke="#1E2A2F" stroke-width="3" stroke-linecap="round"/>
+  <path fill="#1E5B4A" d="M11 38.8 H37 L24 84.8 Z"/>
+  <path fill="#E59A2F" d="M47 44 H73 L60 90 Z"/>
+  <path fill="#2D63A6" d="M83 38.8 H109 L96 84.8 Z"/>
+</svg>

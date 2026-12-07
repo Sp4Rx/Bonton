@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 120" role="img" aria-label="Bonton concept F: ridge split">
+  <!-- A coin cut into two exactly equal halves by a mountain-ridge line (the cut is point-symmetric). -->
+  <path fill="#1E5B4A" transform="translate(-2.5 0)" d="M60 14 L48 40 L72 80 L60 106 A46 46 0 0 1 60 14 Z"/>
+  <path fill="#E59A2F" transform="translate(2.5 0)" d="M60 14 L48 40 L72 80 L60 106 A46 46 0 0 0 60 14 Z"/>
+</svg>

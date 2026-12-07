@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 120" role="img" aria-label="Bonton concept D: common ground">
+  <!-- Two people's circles; the overlap is what they share. -->
+  <defs><clipPath id="d-left"><circle cx="46" cy="60" r="32"/></clipPath></defs>
+  <circle fill="#1E5B4A" cx="46" cy="60" r="32"/>
+  <circle fill="#2D63A6" cx="74" cy="60" r="32"/>
+  <circle fill="#E59A2F" cx="74" cy="60" r="32" clip-path="url(#d-left)"/>
+</svg>

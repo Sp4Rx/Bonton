@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 120" role="img" aria-label="Bonton concept A: fair share">
+  <!-- A roti/plate cut into 3 equal shares; the saffron share is being handed over. -->
+  <path fill="#1E5B4A" transform="translate(2.6 -1.5)" d="M60 60 L60 14 A46 46 0 0 1 99.84 83 Z"/>
+  <path fill="#1E5B4A" transform="translate(-2.6 -1.5)" d="M60 60 L20.16 83 A46 46 0 0 1 60 14 Z"/>
+  <path fill="#E59A2F" transform="translate(0 7)" d="M60 60 L99.84 83 A46 46 0 0 1 20.16 83 Z"/>
+</svg>
