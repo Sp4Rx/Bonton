@@ -1,0 +1,28 @@
+<resources>
+    <string name="app_name">Bonton</string>
+    <string name="app_tagline">Split bills seamlessly, even without internet</string>
+    <string name="nav_groups">Groups</string>
+    <string name="nav_mesh">Nearby</string>
+    <string name="nav_cloud">Backup</string>
+    <string name="nav_settings">Profile</string>
+    <string name="action_new_group">New group</string>
+    <string name="action_add_expense">Add bill</string>
+    <string name="action_settle_up">Settle up</string>
+    <string name="action_mesh_pulse">Sync Nearby</string>
+    <string name="action_cloud_sync">Back up now</string>
+    <string name="action_share_summary">Share summary</string>
+    <string name="label_you_are_owed">You get back</string>
+    <string name="label_you_owe">You owe</string>
+    <string name="label_all_settled">All settled up</string>
+    <string name="label_treasurer_mode">Only one person manages bills</string>
+    <string name="label_collaborative_mode">Everyone can add bills</string>
+    <string name="label_simplify_debts">Fewest payments</string>
+    <string name="label_conflict_audit">Edit history</string>
+    <string name="cd_back">Go back</string>
+    <string name="cd_mesh_radar">Nearby friend sync indicator</string>
+    <string name="cd_add_expense">Add a shared bill</string>
+    <string name="cd_create_group">Create a new group</string>
+    <string name="cd_share_settle_card">Share settle up summary</string>
+    <string name="cd_onboarding_art">Friends on a scenic road trip sharing chai</string>
+    <string name="cd_all_settled_art">All balances settled illustration</string>
+</resources>

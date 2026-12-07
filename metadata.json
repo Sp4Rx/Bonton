@@ -1,0 +1,6 @@
+{
+  "name": "Bonton",
+  "description": "Open-source India-first offline bill splitter with end-to-end encrypted nearby P2P sync, automatic conflict resolution, Trip Leader mode, and optional Cloudflare Workers + D1 free-tier backup.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
