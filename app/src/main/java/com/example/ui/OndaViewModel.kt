@@ -146,6 +146,46 @@ class OndaViewModel(private val container: OndaContainer) : ViewModel() {
         }
     }
 
+    fun updateUpiId(upiId: String) {
+        viewModelScope.launch {
+            runCatching { repository.updateMyUpiId(upiId) }
+                .onSuccess { groups ->
+                    _snackbarEvents.tryEmit(
+                        when {
+                            upiId.isBlank() -> "UPI ID removed"
+                            groups > 0 -> "UPI ID saved · shared with $groups group(s) on next sync"
+                            else -> "UPI ID saved"
+                        }
+                    )
+                }
+                .onFailure { _snackbarEvents.tryEmit(it.message ?: "Couldn't save UPI ID") }
+        }
+    }
+
+    fun setAutoBackupEnabled(enabled: Boolean) {
+        viewModelScope.launch {
+            preferencesStore.updateAutoBackupEnabled(enabled)
+            container.scheduleBackgroundBackup()
+            _snackbarEvents.tryEmit(if (enabled) "Automatic backup on" else "Automatic backup off")
+        }
+    }
+
+    /** Writes the group's ledger to a CSV in app cache and hands back (fileName, csvText). */
+    fun exportGroupCsv(groupId: String, onReady: (fileName: String, csv: String) -> Unit) {
+        viewModelScope.launch {
+            val result = repository.buildLedgerCsv(groupId)
+            if (result == null) {
+                _snackbarEvents.tryEmit("Nothing to export yet")
+            } else {
+                onReady(result.first, result.second)
+            }
+        }
+    }
+
+    fun notify(message: String) {
+        _snackbarEvents.tryEmit(message)
+    }
+
     fun updateThemeMode(mode: ThemeMode) {
         viewModelScope.launch {
             preferencesStore.updateThemeMode(mode)
@@ -222,7 +262,8 @@ class OndaViewModel(private val container: OndaContainer) : ViewModel() {
         onSaved: () -> Unit
     ) {
         viewModelScope.launch {
-            repository.saveExpense(
+            val saved = runCatching {
+                repository.saveExpense(
                 groupId = groupId,
                 existingExpenseId = existingExpenseId,
                 title = title,
@@ -233,16 +274,22 @@ class OndaViewModel(private val container: OndaContainer) : ViewModel() {
                 splitType = splitType,
                 payers = payers,
                 shares = shares
-            )
-            _snackbarEvents.tryEmit(if (existingExpenseId == null) "Bill added" else "Bill updated")
-            onSaved()
+                )
+            }
+            saved.onSuccess {
+                _snackbarEvents.tryEmit(if (existingExpenseId == null) "Bill added" else "Bill updated")
+                onSaved()
+            }.onFailure { err ->
+                _snackbarEvents.tryEmit(err.message ?: "Couldn't save this bill")
+            }
         }
     }
 
     fun deleteExpense(groupId: String, expenseId: String) {
         viewModelScope.launch {
-            repository.deleteExpense(groupId, expenseId)
-            _snackbarEvents.tryEmit("Bill removed")
+            runCatching { repository.deleteExpense(groupId, expenseId) }
+                .onSuccess { _snackbarEvents.tryEmit("Bill removed") }
+                .onFailure { _snackbarEvents.tryEmit(it.message ?: "Couldn't remove this bill") }
         }
     }
 
@@ -394,6 +441,7 @@ class OndaViewModel(private val container: OndaContainer) : ViewModel() {
     fun saveCloudflareWorkerUrl(url: String) {
         viewModelScope.launch {
             preferencesStore.updateCloudflareWorkerUrl(url)
+            container.scheduleBackgroundBackup()
             _cloudHubState.value = _cloudHubState.value.copy(
                 healthBadge = null,
                 lastOutcomeBanner = null,

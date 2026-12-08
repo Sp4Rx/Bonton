@@ -3,7 +3,10 @@ package com.example.data.sync.cloud
 import com.example.data.crdt.CrdtJsonCodec
 import com.example.data.crdt.WireLedgerOp
 import com.squareup.moshi.JsonClass
+import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
+import okhttp3.RequestBody
+import okhttp3.RequestBody.Companion.toRequestBody
 import retrofit2.Response
 import retrofit2.Retrofit
 import retrofit2.converter.moshi.MoshiConverterFactory
@@ -28,6 +31,8 @@ data class CloudflareSyncRequest(
     val deviceNodeId: String,
     val sinceSeq: Long,
     val groupSecretHash: String,
+    /** Derived request-signing token; lets the Worker register the group on first sync. */
+    val authToken: String? = null,
     val ops: List<WireLedgerOp>
 )
 
@@ -52,17 +57,26 @@ interface CloudflareSyncApi {
     @GET("v1/health")
     suspend fun checkHealth(): Response<CloudflareHealthResponse>
 
+    /**
+     * The body is sent pre-serialized so the exact bytes that were signed are the bytes sent.
+     */
     @POST("v1/groups/{groupId}/sync")
     suspend fun syncGroupBatch(
         @Path("groupId") groupId: String,
-        @Header("X-Onda-Group") groupHeader: String,
-        @Header("X-Onda-Timestamp") timestampHeader: String,
-        @Header("X-Onda-Signature") signatureHeader: String,
-        @Body request: CloudflareSyncRequest
+        @Header("X-Bonton-Timestamp") timestampHeader: String,
+        @Header("X-Bonton-Signature") signatureHeader: String,
+        @Body body: RequestBody
     ): Response<CloudflareSyncResponse>
 }
 
 object CloudflareApiFactory {
+
+    private val jsonMediaType = "application/json; charset=utf-8".toMediaType()
+    private val syncRequestAdapter by lazy { CrdtJsonCodec.moshi.adapter(CloudflareSyncRequest::class.java) }
+
+    fun serializeSyncRequest(request: CloudflareSyncRequest): String = syncRequestAdapter.toJson(request)
+
+    fun jsonBody(raw: String): RequestBody = raw.toRequestBody(jsonMediaType)
 
     private val okHttpClient: OkHttpClient by lazy {
         OkHttpClient.Builder()

@@ -68,6 +68,8 @@
 
 ## 2. What Is Pending
 
+_Legend: [x] done · [~] partly done · [ ] not started._
+
 ### A. User Deployment & Physical Device Validation
 - [ ] **Deploy Cloudflare Worker + D1**: Run `wrangler d1 create bonton-ledger`, apply `cloudflare-worker/schema.sql`, deploy `cloudflare-worker/`, and paste the live `https://bonton-sync.<subdomain>.workers.dev` URL into the **Backup** tab if optional cloud backup is desired.
 - [ ] **Real Multi-Device Radio Testing**: Validate Wi-Fi Direct group owner negotiation, Bluetooth Classic RFCOMM pairing/acceptance, and Local Hotspot NSD discovery across 2–3 physical Android phones (OEMs like Samsung, Xiaomi/Redmi, OnePlus, and Pixel handle Wi-Fi Direct power-saving differently; emulators cannot test real P2P radios).
@@ -76,16 +78,16 @@
 ### B. Security Hardening (Recommended Before Public Play Store Release)
 - [ ] **Per-Group Asymmetric / Diffie-Hellman Handshake for Onboarding**: Currently, nearby discovery uses a transport link key plus group secret inside the invite envelope; adding an interactive 4-digit SAS verification code (or QR scan of the group key) during onboarding will protect against rogue nearby hosts on public Wi-Fi.
 - [ ] **Android Keystore Backing for Local Secrets**: Encrypt the local Room database or wrap stored `syncSecret` fields using Android Keystore (`MasterKey`) for at-rest protection on rooted devices.
-- [ ] **Cloudflare Worker Authentication & Rate Limiting**: Add HMAC request signature verification using a derived auth token (distinct from the E2EE encryption key) in `cloudflare-worker/src/index.ts` so unauthorized clients cannot spam a self-hosted Worker endpoint.
+- [x] **Cloudflare Worker Authentication & Rate Limiting**: HMAC-signed requests using a derived per-group auth token (distinct from the E2EE key), 5-minute timestamp window, per-group and per-IP rate limits in D1, payload caps, and a v1→v2 D1 migration. Client signs with `CloudflareRequestSigner`; both sides share a cross-language test vector.
 
 ### C. High-Value Feature Roadmap (v2 Enhancements)
-- [ ] **QR Code Scan & Display**: Render the `BONTON:` encrypted share code as a scannable QR code (and scan via CameraX + ML Kit) for instant offline group joining without typing or Wi-Fi pairing.
-- [ ] **Direct UPI Payment Intent (`upi://pay`)**: Allow members to optionally save a UPI ID on their profile and launch GPay/PhonePe/Paytm directly from *"Who pays whom"* with the exact amount prefilled.
-- [ ] **Automatic Background Backup (`WorkManager`)**: Schedule periodic low-battery/unmetered-network batched Cloudflare sync when online, instead of manual *"Back Up & Sync Now"* only.
-- [ ] **Bill Editing Permissions Enforcement**: Strictly block non-leader devices in the UI from adding/editing bills when *"Only one person manages bills"* is enabled (currently resolved deterministically at CRDT merge time).
-- [ ] **Recurring Flatmate Bills & Group Analytics**: Monthly rent/maid/Wi-Fi templates and simple category spending charts for flatmate groups.
-- [ ] **Receipt Photo Compression & CSV/PDF Export**: Attach compressed local receipt thumbnails (using Android Photo Picker) and export trip ledgers as PDF/CSV.
+- [~] **QR Code Scan & Display**: *Display done* — the `BONTON:` share code is rendered as a QR (zxing) when it fits (≤2.9 KB). *Pending:* in-app scanning via CameraX + ML Kit (today friends scan with their camera app and paste into "Use Code").
+- [x] **Direct UPI Payment Intent (`upi://pay`)**: Members save a UPI ID in Profile (synced to their groups via a new optional member field + Room v2 migration); payers see *Pay via UPI* in *"Who pays whom"*, then *Mark Paid* opens on return.
+- [x] **Automatic Background Backup (`WorkManager`)**: Periodic (~6 h) batched backup when online and battery isn't low, with a toggle in the Backup tab.
+- [x] **Bill Editing Permissions Enforcement**: Non-leader phones can't add/edit/delete bills (UI hidden + repository guard) when *"Only one person manages bills"* is on; only the leader can turn it off.
+- [~] **Recurring Flatmate Bills & Group Analytics**: *Done:* "Where the money went" category breakdown card. *Pending:* monthly rent/maid/Wi-Fi recurring templates.
+- [~] **Receipt Photo Compression & CSV/PDF Export**: *Done:* CSV export of bills + payments (spreadsheet-safe, formula-injection-proof) via the share sheet. *Pending:* receipt photos, PDF export.
 
 ### D. Expanded Testing & Open-Source Packaging
-- [ ] **Multi-Device CRDT Merge & Robolectric UI Tests**: Add automated Room + `CrdtMergeEngine` conflict simulation tests (concurrent edits, leader override, tombstones, shadow-member auto-linking) and Compose UI journey tests with Robolectric.
-- [ ] **Open-Source Repo Polish**: Add `LICENSE` (MIT/Apache-2.0), top-level `README.md` with screenshots, `CONTRIBUTING.md`, and GitHub Actions CI workflow running unit tests and debug APK builds.
+- [~] **Multi-Device CRDT Merge & Robolectric UI Tests**: *Done:* Robolectric + in-memory Room tests for idempotency, concurrent edits converging in any order (fixed an order-dependent merge bug), leader override, tombstones, shadow-member linking, UPI field compatibility, Room migration, WorkManager scheduling. *Pending:* Compose UI journey tests.
+- [~] **Open-Source Repo Polish**: *Done:* MIT `LICENSE`, `README.md`, `CONTRIBUTING.md`, GitHub Actions CI (unit tests, debug APK artifact, Worker tests). *Pending:* screenshots in README.

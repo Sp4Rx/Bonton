@@ -15,6 +15,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.AccountBalanceWallet
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Shield
@@ -33,9 +34,11 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.input.KeyboardCapitalization
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import com.example.data.local.ConflictAuditEntity
 import com.example.data.local.VaultPreferences
+import com.example.domain.engine.UpiPaymentLink
 import com.example.domain.model.ThemeMode
 import com.example.ui.components.EditorialCard
 import com.example.ui.components.EncryptedNoticeRow
@@ -46,10 +49,13 @@ fun VaultSettingsScreen(
     preferences: VaultPreferences,
     conflicts: List<ConflictAuditEntity>,
     onUpdateProfileName: (String) -> Unit,
-    onUpdateTheme: (ThemeMode) -> Unit
+    onUpdateTheme: (ThemeMode) -> Unit,
+    onUpdateUpiId: (String) -> Unit = {}
 ) {
     val ondaColors = LocalOndaColors.current
     var nameInput by remember(preferences.displayName) { mutableStateOf(preferences.displayName) }
+    var upiInput by remember(preferences.upiId) { mutableStateOf(preferences.upiId) }
+    val upiLooksValid = upiInput.isBlank() || UpiPaymentLink.isValidVpa(upiInput)
 
     LazyColumn(
         modifier = Modifier
@@ -110,6 +116,55 @@ fun VaultSettingsScreen(
                         .testTag("settings_save_profile_button")
                 ) {
                     Text("Save Name")
+                }
+            }
+        }
+
+        // UPI ID Card — lets friends pay you directly from "Who pays whom"
+        item {
+            EditorialCard(contentPadding = 20.dp) {
+                Text(
+                    text = "Your UPI ID (optional)",
+                    style = MaterialTheme.typography.titleMedium
+                )
+                Spacer(modifier = Modifier.height(4.dp))
+                Text(
+                    text = "Friends who owe you get a one-tap \"Pay via UPI\" button that opens GPay, PhonePe or Paytm with the exact amount.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                Spacer(modifier = Modifier.height(10.dp))
+                OutlinedTextField(
+                    value = upiInput,
+                    onValueChange = { upiInput = it.trim() },
+                    label = { Text("UPI ID") },
+                    placeholder = { Text("yourname@okaxis") },
+                    leadingIcon = { Icon(Icons.Filled.AccountBalanceWallet, contentDescription = null) },
+                    singleLine = true,
+                    isError = !upiLooksValid,
+                    supportingText = if (!upiLooksValid) {
+                        { Text("Should look like name@bank") }
+                    } else null,
+                    shape = RoundedCornerShape(14.dp),
+                    keyboardOptions = KeyboardOptions(
+                        capitalization = KeyboardCapitalization.None,
+                        keyboardType = KeyboardType.Email
+                    ),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("settings_upi_input")
+                )
+                Spacer(modifier = Modifier.height(12.dp))
+                Button(
+                    onClick = { onUpdateUpiId(upiInput) },
+                    enabled = upiLooksValid && upiInput != preferences.upiId,
+                    shape = RoundedCornerShape(14.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(50.dp)
+                        .testTag("settings_save_upi_button")
+                ) {
+                    Text(if (upiInput.isBlank() && preferences.upiId.isNotBlank()) "Remove UPI ID" else "Save UPI ID")
                 }
             }
         }

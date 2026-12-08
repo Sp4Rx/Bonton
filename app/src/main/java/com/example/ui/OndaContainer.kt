@@ -5,12 +5,18 @@ import com.example.data.crdt.CrdtMergeEngine
 import com.example.data.local.OndaDatabase
 import com.example.data.local.VaultPreferencesStore
 import com.example.data.repository.OndaRepository
+import com.example.data.sync.cloud.BackgroundBackupScheduler
 import com.example.data.sync.cloud.CloudflareSyncManager
 import com.example.data.sync.mesh.MultiTransportMeshManager
 import com.example.domain.model.HlcClockSource
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 
-class OndaContainer(context: Context) {
+/**
+ * Process-wide dependency container. A single instance is shared by the Activity and
+ * background workers so they use the same Hybrid Logical Clock and database.
+ */
+class OndaContainer private constructor(context: Context) {
     private val appContext = context.applicationContext
 
     val database: OndaDatabase = OndaDatabase.getInstance(appContext)
@@ -37,4 +43,23 @@ class OndaContainer(context: Context) {
         preferencesStore = preferencesStore,
         mergeEngine = mergeEngine
     )
+
+    /** (Re)schedules or cancels periodic background backup based on current preferences. */
+    suspend fun scheduleBackgroundBackup() {
+        val prefs = preferencesStore.preferencesFlow.first()
+        BackgroundBackupScheduler.apply(
+            context = appContext,
+            enabled = prefs.autoBackupEnabled && prefs.cloudflareWorkerUrl.isNotBlank()
+        )
+    }
+
+    companion object {
+        @Volatile
+        private var instance: OndaContainer? = null
+
+        fun get(context: Context): OndaContainer =
+            instance ?: synchronized(this) {
+                instance ?: OndaContainer(context.applicationContext).also { instance = it }
+            }
+    }
 }

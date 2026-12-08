@@ -23,7 +23,13 @@ import com.example.data.local.OndaDatabase
 import com.example.data.local.SettlementEntity
 import com.example.data.local.SyncPeerStateEntity
 import com.example.data.local.VaultPreferencesStore
+import com.example.domain.engine.BillPermissions
 import com.example.domain.engine.ComputedShare
+import com.example.domain.engine.CsvExpenseRow
+import com.example.domain.engine.CsvSettlementRow
+import com.example.domain.engine.LedgerCsvExporter
+import com.example.domain.engine.PermissionMember
+import com.example.domain.engine.UpiPaymentLink
 import com.example.domain.engine.DebtSimplifier
 import com.example.domain.engine.GroupBalanceReport
 import com.example.domain.engine.LedgerExpenseInput
@@ -73,8 +79,15 @@ data class GroupDetailSnapshot(
     val unsyncedCloudOps: Int,
     val totalOpsCount: Int,
     val localMemberId: String?,
-    val isLocalUserTreasurer: Boolean
+    val isLocalUserTreasurer: Boolean,
+    /** False on non-leader phones when the group uses "Only one person manages bills". */
+    val canManageBills: Boolean = true,
+    val leaderDisplayName: String = ""
 )
+
+/** Thrown when a non-leader phone tries to change bills in a leader-managed group. */
+class BillEditNotAllowedException(leaderName: String) :
+    IllegalStateException("Only $leaderName can add or change bills in this group")
 
 class OndaRepository(
     private val database: OndaDatabase,
@@ -237,7 +250,15 @@ class OndaRepository(
                 unsyncedCloudOps = aux.unsynced,
                 totalOpsCount = aux.totalOps,
                 localMemberId = localMember?.id,
-                isLocalUserTreasurer = localMember?.id == group.treasurerMemberId
+                isLocalUserTreasurer = localMember?.id == group.treasurerMemberId,
+                canManageBills = BillPermissions.canManageBills(
+                    governanceMode = group.governanceMode,
+                    treasurerMemberId = group.treasurerMemberId,
+                    members = core.members.map { PermissionMember(it.id, it.deviceNodeId) },
+                    localDeviceNodeId = prefs.deviceNodeId
+                ),
+                leaderDisplayName = core.members.firstOrNull { it.id == group.treasurerMemberId }
+                    ?.displayName ?: "the Group Leader"
             )
         }
     }
@@ -310,7 +331,8 @@ class OndaRepository(
             displayName = prefs.displayName.ifBlank { "Me" },
             avatarColorIndex = 0,
             deviceNodeId = nodeId,
-            role = MemberRole.TREASURER.name
+            role = MemberRole.TREASURER.name,
+            upiId = prefs.upiId.takeIf { UpiPaymentLink.isValidVpa(it) }
         )
         ops += LedgerOpEntity(
             opId = UUID.randomUUID().toString(),
@@ -449,6 +471,7 @@ class OndaRepository(
         shares: List<ComputedShare>,
         expenseDateMillis: Long = System.currentTimeMillis()
     ): String {
+        requireCanManageBills(groupId)
         val nodeId = preferencesStore.ensureDeviceNodeId()
         val authorId = findLocalAuthorId(groupId, nodeId)
         val expenseId = existingExpenseId ?: UUID.randomUUID().toString()
@@ -487,6 +510,7 @@ class OndaRepository(
     }
 
     suspend fun deleteExpense(groupId: String, expenseId: String) {
+        requireCanManageBills(groupId)
         val nodeId = preferencesStore.ensureDeviceNodeId()
         val authorId = findLocalAuthorId(groupId, nodeId)
         val hlc = clockSource.nextLocal()
@@ -698,7 +722,8 @@ class OndaRepository(
             displayName = matchingShadow?.displayName ?: displayName.trim(),
             avatarColorIndex = matchingShadow?.avatarColorIndex ?: (members.size % 6),
             deviceNodeId = nodeId,
-            role = matchingShadow?.role ?: MemberRole.MEMBER.name
+            role = matchingShadow?.role ?: MemberRole.MEMBER.name,
+            upiId = preferencesStore.preferencesFlow.first().upiId.takeIf { UpiPaymentLink.isValidVpa(it) }
         )
         val op = LedgerOpEntity(
             opId = UUID.randomUUID().toString(),
@@ -771,6 +796,106 @@ class OndaRepository(
             appendLine("────────────────────────")
             append("Tracked offline on Bonton")
         }
+    }
+
+    suspend fun canLocalDeviceManageBills(groupId: String): Boolean {
+        val group = dao.getGroupById(groupId) ?: return false
+        val members = dao.getMembersForGroup(groupId)
+        return BillPermissions.canManageBills(
+            governanceMode = group.governanceMode,
+            treasurerMemberId = group.treasurerMemberId,
+            members = members.map { PermissionMember(it.id, it.deviceNodeId) },
+            localDeviceNodeId = preferencesStore.ensureDeviceNodeId()
+        )
+    }
+
+    private suspend fun requireCanManageBills(groupId: String) {
+        if (canLocalDeviceManageBills(groupId)) return
+        val group = dao.getGroupById(groupId)
+        val leaderName = dao.getMembersForGroup(groupId)
+            .firstOrNull { it.id == group?.treasurerMemberId }?.displayName ?: "the Group Leader"
+        throw BillEditNotAllowedException(leaderName)
+    }
+
+    /**
+     * Saves this phone owner's UPI ID and shares it with every group they belong to, so
+     * friends see a "Pay via UPI" button when they owe them money. Pass blank to remove it.
+     */
+    suspend fun updateMyUpiId(rawUpiId: String): Int {
+        val normalized = UpiPaymentLink.normalizeVpa(rawUpiId)
+        require(normalized.isEmpty() || UpiPaymentLink.isValidVpa(normalized)) {
+            "That doesn't look like a UPI ID (example: name@okaxis)"
+        }
+        preferencesStore.updateUpiId(normalized)
+        val nodeId = preferencesStore.ensureDeviceNodeId()
+        var updatedGroups = 0
+        for (group in dao.getAllActiveGroups()) {
+            val me = dao.getMembersForGroup(group.id).firstOrNull { it.deviceNodeId == nodeId } ?: continue
+            if ((me.upiId ?: "") == normalized) continue
+            val hlc = clockSource.nextLocal()
+            val payload = MemberUpsertPayload(
+                id = me.id,
+                groupId = group.id,
+                displayName = me.displayName,
+                avatarColorIndex = me.avatarColorIndex,
+                deviceNodeId = me.deviceNodeId,
+                role = me.role,
+                isArchived = me.isArchived,
+                upiId = normalized // empty string clears it on every phone
+            )
+            val op = LedgerOpEntity(
+                opId = UUID.randomUUID().toString(),
+                groupId = group.id,
+                entityType = LedgerEntityType.MEMBER.name,
+                entityId = me.id,
+                opType = LedgerOpType.UPSERT.name,
+                payloadJson = CrdtJsonCodec.memberAdapter.toJson(payload),
+                hlcPhysicalMs = hlc.physicalMs,
+                hlcLogical = hlc.logical,
+                nodeId = nodeId,
+                hlcKey = hlc.toWireString(),
+                authorMemberId = me.id
+            )
+            mergeEngine.applyIncomingOperations(listOf(op))
+            updatedGroups += 1
+        }
+        return updatedGroups
+    }
+
+    /** Builds a spreadsheet-friendly CSV of all bills and payments in a group. */
+    suspend fun buildLedgerCsv(groupId: String): Pair<String, String>? {
+        val group = dao.getGroupById(groupId) ?: return null
+        val names = dao.getMembersForGroup(groupId).associate { it.id to it.displayName }
+        fun name(id: String) = names[id] ?: "Friend"
+        val payers = dao.observePayersForGroup(groupId).first().groupBy { it.expenseId }
+        val shares = dao.observeSharesForGroup(groupId).first().groupBy { it.expenseId }
+        val expenses = dao.observeExpensesForGroup(groupId).first().filter { !it.isDeleted }
+        val settlements = dao.observeSettlementsForGroup(groupId).first().filter { !it.isDeleted }
+        val csv = LedgerCsvExporter.export(
+            expenses = expenses.map { e ->
+                CsvExpenseRow(
+                    dateMillis = e.expenseDateMillis,
+                    title = e.title,
+                    category = runCatching { ExpenseCategory.valueOf(e.category).label }.getOrDefault(e.category),
+                    totalMinor = e.totalAmountMinor,
+                    paidBy = payers[e.id].orEmpty().map { name(it.memberId) to it.paidAmountMinor },
+                    owedBy = shares[e.id].orEmpty().map { name(it.memberId) to it.owedAmountMinor },
+                    notes = e.notes
+                )
+            },
+            settlements = settlements.map { s ->
+                CsvSettlementRow(
+                    dateMillis = s.settledAtMillis,
+                    fromName = name(s.fromMemberId),
+                    toName = name(s.toMemberId),
+                    amountMinor = s.amountMinor,
+                    method = runCatching { SettlementMethod.valueOf(s.method).label }.getOrDefault(s.method),
+                    note = s.note
+                )
+            },
+            currencyCode = group.currencyCode
+        )
+        return LedgerCsvExporter.suggestedFileName(group.name) to csv
     }
 
     private suspend fun findLocalAuthorId(groupId: String, localNodeId: String): String {

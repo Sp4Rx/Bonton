@@ -34,7 +34,9 @@ data class GroupMemberEntity(
     val deviceNodeId: String?,
     val role: String,
     val isArchived: Boolean = false,
-    val updatedAtHlc: String
+    val updatedAtHlc: String,
+    /** Optional UPI ID (VPA) so friends can pay this member directly, e.g. `priya@okaxis`. */
+    val upiId: String? = null
 )
 
 @Entity(

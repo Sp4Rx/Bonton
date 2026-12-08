@@ -1,6 +1,13 @@
 package com.example
 
+import kotlinx.coroutines.Dispatchers
+import androidx.lifecycle.lifecycleScope
+import android.content.ActivityNotFoundException
 import android.content.Intent
+import android.net.Uri
+import androidx.core.content.FileProvider
+import com.example.domain.engine.UpiPaymentLink
+import java.io.File
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -98,7 +105,10 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
-        container = OndaContainer(applicationContext)
+        container = OndaContainer.get(applicationContext)
+        lifecycleScope.launch(Dispatchers.IO) {
+            runCatching { container.scheduleBackgroundBackup() }
+        }
 
         setContent {
             val viewModel: OndaViewModel = viewModel(factory = OndaViewModel.factory(container))
@@ -236,7 +246,7 @@ private fun OndaMainApp(viewModel: OndaViewModel) {
                         )
                     }
                     ROUTE_GROUP_DETAIL -> {
-                        if (activeGroupDetail != null) {
+                        if (activeGroupDetail?.canManageBills == true) {
                             ExtendedFloatingActionButton(
                                 onClick = {
                                     editingExpense = null
@@ -361,7 +371,52 @@ private fun OndaMainApp(viewModel: OndaViewModel) {
                                         }
                                     },
                                     onMarkConflictReviewed = { viewModel.markConflictReviewed(it) },
-                                    onRevertConflict = { viewModel.revertConflict(it) }
+                                    onRevertConflict = { viewModel.revertConflict(it) },
+                                    onPayViaUpi = { payee, fromId, toId, amountMinor ->
+                                        val link = runCatching {
+                                            UpiPaymentLink.build(
+                                                payeeVpa = payee.upiId.orEmpty(),
+                                                payeeName = payee.displayName,
+                                                amountMinor = amountMinor,
+                                                note = "Bonton: ${detail.group.name}"
+                                            )
+                                        }.getOrNull()
+                                        if (link == null) {
+                                            viewModel.notify("${payee.displayName}'s UPI ID looks invalid")
+                                        } else {
+                                            val upiIntent = Intent(Intent.ACTION_VIEW, Uri.parse(link))
+                                            try {
+                                                context.startActivity(Intent.createChooser(upiIntent, "Pay with UPI app"))
+                                                // Open "Mark Paid" so they can record it once the UPI app returns.
+                                                settleDraft = SettleDraft(fromId, toId, amountMinor)
+                                            } catch (e: ActivityNotFoundException) {
+                                                viewModel.notify("No UPI app found on this phone")
+                                            }
+                                        }
+                                    },
+                                    onExportCsv = {
+                                        viewModel.exportGroupCsv(groupId) { fileName, csv ->
+                                            runCatching {
+                                                val dir = File(context.cacheDir, "exports").apply { mkdirs() }
+                                                val file = File(dir, fileName)
+                                                file.writeText(csv)
+                                                val uri = FileProvider.getUriForFile(
+                                                    context,
+                                                    "${context.packageName}.fileprovider",
+                                                    file
+                                                )
+                                                val share = Intent(Intent.ACTION_SEND).apply {
+                                                    type = "text/csv"
+                                                    putExtra(Intent.EXTRA_STREAM, uri)
+                                                    putExtra(Intent.EXTRA_SUBJECT, fileName)
+                                                    addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                                                }
+                                                context.startActivity(Intent.createChooser(share, "Export bills"))
+                                            }.onFailure {
+                                                viewModel.notify("Couldn't export: ${it.message ?: "unknown error"}")
+                                            }
+                                        }
+                                    }
                                 )
                             }
                         }
@@ -408,7 +463,8 @@ private fun OndaMainApp(viewModel: OndaViewModel) {
                                 cloudState = cloudHubState,
                                 onSaveWorkerUrl = { viewModel.saveCloudflareWorkerUrl(it) },
                                 onTestHealth = { viewModel.testCloudflareHealth(it) },
-                                onSyncAllGroups = { viewModel.syncCloudflareAllGroups() }
+                                onSyncAllGroups = { viewModel.syncCloudflareAllGroups() },
+                                onToggleAutoBackup = { viewModel.setAutoBackupEnabled(it) }
                             )
                         }
 
@@ -417,7 +473,8 @@ private fun OndaMainApp(viewModel: OndaViewModel) {
                                 preferences = prefs,
                                 conflicts = allConflicts,
                                 onUpdateProfileName = { name -> viewModel.updateProfileName(name) },
-                                onUpdateTheme = { viewModel.updateThemeMode(it) }
+                                onUpdateTheme = { viewModel.updateThemeMode(it) },
+                                onUpdateUpiId = { viewModel.updateUpiId(it) }
                             )
                         }
                     }
