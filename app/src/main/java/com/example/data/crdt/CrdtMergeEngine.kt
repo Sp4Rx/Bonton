@@ -172,7 +172,12 @@ class CrdtMergeEngine(
                     deviceNodeId = payload.deviceNodeId ?: existing?.deviceNodeId,
                     role = payload.role,
                     isArchived = payload.isArchived,
-                    updatedAtHlc = op.hlcKey
+                    updatedAtHlc = op.hlcKey,
+                    upiId = when (payload.upiId) {
+                        null -> existing?.upiId
+                        "" -> null
+                        else -> payload.upiId
+                    }
                 )
             )
         }
@@ -255,6 +260,10 @@ class CrdtMergeEngine(
             if (d.wins) {
                 merged = merged.copy(title = payload.title, titleHlc = op.hlcKey)
             }
+        } else if (shouldIncomingWin(op.hlcKey, existing.titleHlc, group, op.authorMemberId).wins) {
+            // Same value but a newer write: advance the field clock so every device converges
+            // to the same winner no matter which order the ops arrive in (LWW-register semantics).
+            merged = merged.copy(titleHlc = op.hlcKey)
         }
 
         // 2. Amount + Splits (atomic financial unit so sum(payers)==sum(shares)==totalAmountMinor)
@@ -294,6 +303,9 @@ class CrdtMergeEngine(
                 merged = merged.copy(splitsHlc = op.hlcKey)
                 replacePayersAndShares(payload)
             }
+            if (shouldIncomingWin(op.hlcKey, existing.amountHlc, group, op.authorMemberId).wins) {
+                merged = merged.copy(amountHlc = op.hlcKey)
+            }
         }
 
         // 3. Category
@@ -302,6 +314,8 @@ class CrdtMergeEngine(
             if (d.wins) {
                 merged = merged.copy(category = payload.category, categoryHlc = op.hlcKey)
             }
+        } else if (shouldIncomingWin(op.hlcKey, existing.categoryHlc, group, op.authorMemberId).wins) {
+            merged = merged.copy(categoryHlc = op.hlcKey)
         }
 
         // 4. Notes
@@ -326,6 +340,8 @@ class CrdtMergeEngine(
             if (d.wins) {
                 merged = merged.copy(notes = payload.notes, notesHlc = op.hlcKey)
             }
+        } else if (shouldIncomingWin(op.hlcKey, existing.notesHlc, group, op.authorMemberId).wins) {
+            merged = merged.copy(notesHlc = op.hlcKey)
         }
 
         merged = merged.copy(updatedAtHlc = maxOf(merged.updatedAtHlc, op.hlcKey))

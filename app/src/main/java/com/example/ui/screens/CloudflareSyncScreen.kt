@@ -37,6 +37,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.material3.Switch
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
@@ -59,7 +60,8 @@ fun CloudflareSyncScreen(
     cloudState: CloudHubUiState,
     onSaveWorkerUrl: (String) -> Unit,
     onTestHealth: (String) -> Unit,
-    onSyncAllGroups: () -> Unit
+    onSyncAllGroups: () -> Unit,
+    onToggleAutoBackup: (Boolean) -> Unit = {}
 ) {
     val ondaColors = LocalOndaColors.current
     var urlInput by remember(preferences.cloudflareWorkerUrl) {
@@ -173,6 +175,37 @@ fun CloudflareSyncScreen(
                         Icon(Icons.Filled.Refresh, contentDescription = null, modifier = Modifier.size(19.dp))
                         Spacer(modifier = Modifier.width(8.dp))
                         Text("Back Up & Sync Now")
+                    }
+                }
+            }
+        }
+
+        // Automatic background backup (WorkManager)
+        if (preferences.cloudflareWorkerUrl.isNotBlank()) {
+            item {
+                EditorialCard(contentPadding = 18.dp) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = "Back up automatically",
+                                style = MaterialTheme.typography.titleSmall
+                            )
+                            Text(
+                                text = "About every 6 hours when you're online and battery isn't low.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                        Spacer(modifier = Modifier.width(12.dp))
+                        Switch(
+                            checked = preferences.autoBackupEnabled,
+                            onCheckedChange = onToggleAutoBackup,
+                            modifier = Modifier.testTag("cloud_auto_backup_switch")
+                        )
                     }
                 }
             }

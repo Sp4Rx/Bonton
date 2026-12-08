@@ -35,7 +35,12 @@ data class MemberUpsertPayload(
     val avatarColorIndex: Int,
     val deviceNodeId: String?,
     val role: String,
-    val isArchived: Boolean = false
+    val isArchived: Boolean = false,
+    /**
+     * Optional UPI ID. `null` means "unchanged / unknown" (older app versions never send it),
+     * an empty string clears it.
+     */
+    val upiId: String? = null
 )
 
 @JsonClass(generateAdapter = true)

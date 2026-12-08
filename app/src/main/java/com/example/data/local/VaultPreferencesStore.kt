@@ -22,7 +22,11 @@ data class VaultPreferences(
     val cloudflareWorkerUrl: String,
     val lastCloudSyncAtMillis: Long,
     val lastCloudStatus: String,
-    val hasCompletedOnboarding: Boolean
+    val hasCompletedOnboarding: Boolean,
+    /** This phone owner's UPI ID, shared with groups so friends can pay them directly. */
+    val upiId: String = "",
+    /** Periodic background backup to the Cloudflare Worker when online. */
+    val autoBackupEnabled: Boolean = true
 )
 
 class VaultPreferencesStore(private val context: Context) {
@@ -36,6 +40,8 @@ class VaultPreferencesStore(private val context: Context) {
         val LAST_CLOUD_SYNC_AT = longPreferencesKey("last_cloud_sync_at")
         val LAST_CLOUD_STATUS = stringPreferencesKey("last_cloud_status")
         val HAS_ONBOARDED = booleanPreferencesKey("has_onboarded")
+        val UPI_ID = stringPreferencesKey("upi_id")
+        val AUTO_BACKUP_ENABLED = booleanPreferencesKey("auto_backup_enabled")
     }
 
     val preferencesFlow: Flow<VaultPreferences> = context.vaultDataStore.data.map { prefs ->
@@ -49,7 +55,9 @@ class VaultPreferencesStore(private val context: Context) {
             cloudflareWorkerUrl = prefs[Keys.CLOUDFLARE_WORKER_URL] ?: "",
             lastCloudSyncAtMillis = prefs[Keys.LAST_CLOUD_SYNC_AT] ?: 0L,
             lastCloudStatus = prefs[Keys.LAST_CLOUD_STATUS] ?: "Saved safely on this phone",
-            hasCompletedOnboarding = prefs[Keys.HAS_ONBOARDED] ?: false
+            hasCompletedOnboarding = prefs[Keys.HAS_ONBOARDED] ?: false,
+            upiId = prefs[Keys.UPI_ID] ?: "",
+            autoBackupEnabled = prefs[Keys.AUTO_BACKUP_ENABLED] ?: true
         )
     }
 
@@ -74,6 +82,18 @@ class VaultPreferencesStore(private val context: Context) {
         context.vaultDataStore.edit { prefs ->
             prefs[Keys.DISPLAY_NAME] = displayName.trim().ifBlank { "Me" }
             prefs[Keys.DEFAULT_CURRENCY] = currencyCode.uppercase()
+        }
+    }
+
+    suspend fun updateUpiId(upiId: String) {
+        context.vaultDataStore.edit { prefs ->
+            prefs[Keys.UPI_ID] = upiId.trim().lowercase()
+        }
+    }
+
+    suspend fun updateAutoBackupEnabled(enabled: Boolean) {
+        context.vaultDataStore.edit { prefs ->
+            prefs[Keys.AUTO_BACKUP_ENABLED] = enabled
         }
     }
 

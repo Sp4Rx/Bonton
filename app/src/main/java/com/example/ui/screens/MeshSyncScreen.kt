@@ -73,6 +73,7 @@ import com.example.data.repository.GroupSummaryUi
 import com.example.data.sync.mesh.DiscoveredMeshPeer
 import com.example.data.sync.mesh.MeshSessionStatus
 import com.example.domain.model.SyncTransportType
+import com.example.ui.components.ShareCodeQr
 import com.example.ui.components.EditorialCard
 import com.example.ui.components.EncryptedNoticeRow
 import com.example.ui.components.NearbyRippleCanvas
@@ -585,6 +586,16 @@ fun MeshSyncScreen(
                                                     color = ondaColors.owedMint
                                                 )
                                             }
+                                            val shownQr = ShareCodeQr(code = exportedDeltaCode)
+                                            Text(
+                                                text = if (shownQr) {
+                                                    "Friend can scan this QR with their camera, copy the text, and tap \"Use Code\" in Bonton."
+                                                } else {
+                                                    "This group is too big for a QR code — copy or send the code instead."
+                                                },
+                                                style = MaterialTheme.typography.bodySmall,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                                            )
                                             Row(
                                                 modifier = Modifier.fillMaxWidth(),
                                                 horizontalArrangement = Arrangement.spacedBy(8.dp)

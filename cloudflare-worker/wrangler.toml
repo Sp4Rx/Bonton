@@ -2,6 +2,13 @@ name = "bonton-sync"
 main = "src/index.ts"
 compatibility_date = "2026-01-01"
 
+[vars]
+# Requests allowed per group / per client IP in each one-minute window.
+RATE_LIMIT_GROUP_PER_MINUTE = "30"
+RATE_LIMIT_IP_PER_MINUTE = "120"
+# Set to "false" once every phone runs a Bonton version with signed backup requests.
+ALLOW_LEGACY_UNSIGNED = "true"
+
 [[d1_databases]]
 binding = "DB"
 database_name = "bonton-ledger"

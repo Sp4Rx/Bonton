@@ -61,3 +61,18 @@ jobs:
           name: bonton-debug-apk
           path: app/build/outputs/apk/debug/*.apk
 
+
+  worker:
+    name: Cloudflare Worker typecheck + tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: cloudflare-worker
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+      - run: npm ci --no-audit --no-fund
+      - run: npm test

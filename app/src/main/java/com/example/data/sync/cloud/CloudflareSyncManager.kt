@@ -126,6 +126,7 @@ class CloudflareSyncManager(
                 CrdtJsonCodec.toWire(op, encryptWithSecret = group.syncSecret)
             }
             val secretHash = CrdtJsonCodec.sha256Hex(group.syncSecret)
+            val authToken = CloudflareRequestSigner.deriveAuthToken(group.syncSecret)
             val timestamp = System.currentTimeMillis().toString()
 
             val request = CloudflareSyncRequest(
@@ -133,19 +134,40 @@ class CloudflareSyncManager(
                 deviceNodeId = nodeId,
                 sinceSeq = group.lastCloudServerSeq,
                 groupSecretHash = secretHash,
+                authToken = authToken,
                 ops = encryptedWireOps
             )
-            val canonicalToSign = "${group.id}:$timestamp:${group.lastCloudServerSeq}:${encryptedWireOps.size}"
-            val signature = CrdtJsonCodec.hmacSha256Hex(group.syncSecret, canonicalToSign)
+            val rawBody = CloudflareApiFactory.serializeSyncRequest(request)
+            val signature = CloudflareRequestSigner.sign(
+                authToken = authToken,
+                method = "POST",
+                path = CloudflareRequestSigner.syncPath(group.id),
+                timestamp = timestamp,
+                rawBody = rawBody
+            )
 
             val response = api.syncGroupBatch(
                 groupId = group.id,
-                groupHeader = group.id,
                 timestampHeader = timestamp,
                 signatureHeader = signature,
-                request = request
+                body = CloudflareApiFactory.jsonBody(rawBody)
             )
 
+            if (response.code() == 429 && response.headers()["Retry-After"] != null) {
+                val msg = "Backup server is busy — we'll try again in a minute. Your bills are safe on this phone."
+                preferencesStore.recordCloudSyncResult(0L, msg)
+                return@withContext CloudSyncOutcome.QuotaPaused(msg)
+            }
+            if (response.code() == 401 || response.code() == 403) {
+                val errBody = runCatching { response.errorBody()?.string() }.getOrNull().orEmpty()
+                val msg = if (errBody.contains("clock_skew")) {
+                    "Backup refused: your phone's date & time look wrong. Turn on automatic time and retry."
+                } else {
+                    "Backup server didn't accept this group (HTTP ${response.code()}). Update the backup Worker or check the link."
+                }
+                preferencesStore.recordCloudSyncResult(0L, msg)
+                return@withContext CloudSyncOutcome.Failure(msg)
+            }
             if (response.code() == 429) {
                 val msg = "Daily free backup limit reached — your phone & nearby sync still work 100%."
                 preferencesStore.recordCloudSyncResult(0L, msg)

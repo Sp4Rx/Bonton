@@ -27,6 +27,9 @@ import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.CurrencyRupee
+import androidx.compose.material.icons.filled.FileDownload
+import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.DeleteOutline
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.History
@@ -39,6 +42,7 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -74,7 +78,11 @@ import com.example.data.local.GroupMemberEntity
 import com.example.data.local.SettlementEntity
 import com.example.data.repository.ExpenseWithDetails
 import com.example.data.repository.GroupDetailSnapshot
+import com.example.domain.engine.CategorySpend
+import com.example.domain.engine.CategorySpending
+import com.example.domain.engine.UpiPaymentLink
 import com.example.domain.model.CurrencyFormatter
+import com.example.domain.model.ExpenseCategory
 import com.example.domain.model.GovernanceMode
 import com.example.domain.model.SettlementMethod
 import com.example.domain.model.SyncTransportType
@@ -106,7 +114,9 @@ fun GroupDetailScreen(
     onOpenMeshSync: () -> Unit,
     onShareSettleCard: () -> Unit,
     onMarkConflictReviewed: (String) -> Unit,
-    onRevertConflict: (String) -> Unit
+    onRevertConflict: (String) -> Unit,
+    onPayViaUpi: (payee: GroupMemberEntity, fromId: String, toId: String, amountMinor: Long) -> Unit = { _, _, _, _ -> },
+    onExportCsv: () -> Unit = {}
 ) {
     val ondaColors = LocalOndaColors.current
     var selectedTab by remember { mutableIntStateOf(0) }
@@ -119,6 +129,14 @@ fun GroupDetailScreen(
     val myNetMinor = snapshot.balanceReport.memberBalances[snapshot.localMemberId]?.netMinor ?: 0L
     val activeTransfers = snapshot.balanceReport.activeTransfers(snapshot.group.simplifyDebts)
     val dateFormat = remember { SimpleDateFormat("dd MMM", Locale.getDefault()) }
+    val canManageBills = snapshot.canManageBills
+    val categorySpend = remember(snapshot.expenses) {
+        CategorySpending.breakdown(
+            snapshot.expenses.map {
+                CategorySpending.Input(it.expense.category, it.expense.totalAmountMinor, it.expense.isDeleted)
+            }
+        )
+    }
 
     Column(
         modifier = Modifier
@@ -314,6 +332,32 @@ fun GroupDetailScreen(
             when (selectedTab) {
                 // TAB 0: BILLS
                 0 -> {
+                    if (!canManageBills) {
+                        item {
+                            EditorialCard(
+                                containerColor = ondaColors.brandTerracottaContainer,
+                                contentPadding = 16.dp
+                            ) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Filled.Lock,
+                                        contentDescription = null,
+                                        tint = ondaColors.brandTerracotta,
+                                        modifier = Modifier.size(18.dp)
+                                    )
+                                    Text(
+                                        text = "${snapshot.leaderDisplayName} manages bills in this group. You can still view bills, record payments and sync.",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurface,
+                                        modifier = Modifier.testTag("group_leader_only_banner")
+                                    )
+                                }
+                            }
+                        }
+                    }
                     if (snapshot.expenses.isEmpty() && snapshot.settlements.isEmpty()) {
                         item {
                             EditorialCard(contentPadding = 22.dp) {
@@ -327,19 +371,26 @@ fun GroupDetailScreen(
                                     style = MaterialTheme.typography.bodyMedium,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
-                                Spacer(modifier = Modifier.height(14.dp))
-                                Button(
-                                    onClick = onAddExpenseClick,
-                                    shape = RoundedCornerShape(14.dp),
-                                    modifier = Modifier.height(48.dp)
-                                ) {
-                                    Icon(Icons.Filled.Add, contentDescription = null, modifier = Modifier.size(18.dp))
-                                    Spacer(modifier = Modifier.width(6.dp))
-                                    Text("Add First Bill")
+                                if (canManageBills) {
+                                    Spacer(modifier = Modifier.height(14.dp))
+                                    Button(
+                                        onClick = onAddExpenseClick,
+                                        shape = RoundedCornerShape(14.dp),
+                                        modifier = Modifier.height(48.dp)
+                                    ) {
+                                        Icon(Icons.Filled.Add, contentDescription = null, modifier = Modifier.size(18.dp))
+                                        Spacer(modifier = Modifier.width(6.dp))
+                                        Text("Add First Bill")
+                                    }
                                 }
                             }
                         }
                     } else {
+                        if (categorySpend.size > 1) {
+                            item {
+                                SpendingBreakdownCard(categorySpend = categorySpend, currency = currency)
+                            }
+                        }
                         if (snapshot.expenses.isNotEmpty()) {
                             item { SectionHeader(title = "Shared bills") }
                             items(snapshot.expenses, key = { it.expense.id }) { item ->
@@ -348,6 +399,7 @@ fun GroupDetailScreen(
                                     memberById = memberById,
                                     currency = currency,
                                     dateText = dateFormat.format(Date(item.expense.expenseDateMillis)),
+                                    canEdit = canManageBills,
                                     onEdit = { onEditExpenseClick(item) },
                                     onDelete = { onDeleteExpense(item.expense.id) }
                                 )
@@ -485,6 +537,29 @@ fun GroupDetailScreen(
                                             color = ondaColors.brandTerracotta,
                                             fontSize = 18.sp
                                         )
+                                        val payeeUpi = to?.upiId
+                                        val iAmPayer = transfer.fromMemberId == snapshot.localMemberId
+                                        if (iAmPayer && to != null && !payeeUpi.isNullOrBlank() &&
+                                            UpiPaymentLink.isValidVpa(payeeUpi) && currency == "INR"
+                                        ) {
+                                            TextButton(
+                                                onClick = {
+                                                    onPayViaUpi(to, transfer.fromMemberId, transfer.toMemberId, transfer.amountMinor)
+                                                },
+                                                contentPadding = PaddingValues(horizontal = 0.dp, vertical = 0.dp),
+                                                modifier = Modifier
+                                                    .height(32.dp)
+                                                    .testTag("pay_upi_${transfer.fromMemberId}_${transfer.toMemberId}")
+                                            ) {
+                                                Icon(
+                                                    imageVector = Icons.Filled.CurrencyRupee,
+                                                    contentDescription = null,
+                                                    modifier = Modifier.size(15.dp)
+                                                )
+                                                Spacer(modifier = Modifier.width(4.dp))
+                                                Text("Pay via UPI", style = MaterialTheme.typography.labelLarge)
+                                            }
+                                        }
                                     }
                                     Button(
                                         onClick = {
@@ -620,6 +695,22 @@ fun GroupDetailScreen(
                         }
                     }
 
+                    // Export ledger as CSV (opens in Excel / Google Sheets)
+                    item {
+                        OutlinedButton(
+                            onClick = onExportCsv,
+                            shape = RoundedCornerShape(14.dp),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(48.dp)
+                                .testTag("group_export_csv")
+                        ) {
+                            Icon(Icons.Filled.FileDownload, contentDescription = null, modifier = Modifier.size(18.dp))
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Text("Export bills as spreadsheet (CSV)")
+                        }
+                    }
+
                     // Single-person management toggle
                     item {
                         EditorialCard(contentPadding = 18.dp) {
@@ -643,6 +734,7 @@ fun GroupDetailScreen(
                                 Spacer(modifier = Modifier.width(12.dp))
                                 Switch(
                                     checked = isLeaderOnly,
+                                    enabled = canManageBills,
                                     onCheckedChange = { checked ->
                                         onToggleGovernanceMode(
                                             if (checked) GovernanceMode.TREASURER_LOCKED else GovernanceMode.COLLABORATIVE
@@ -816,6 +908,7 @@ private fun ExpenseRowCard(
     memberById: Map<String, GroupMemberEntity>,
     currency: String,
     dateText: String,
+    canEdit: Boolean = true,
     onEdit: () -> Unit,
     onDelete: () -> Unit
 ) {
@@ -827,7 +920,8 @@ private fun ExpenseRowCard(
     }
 
     Surface(
-        onClick = onEdit,
+        onClick = { if (canEdit) onEdit() },
+        enabled = canEdit,
         color = MaterialTheme.colorScheme.surface,
         shape = RoundedCornerShape(20.dp),
         border = BorderStroke(1.dp, ondaColors.subtleBorder),
@@ -876,7 +970,7 @@ private fun ExpenseRowCard(
                     text = CurrencyFormatter.format(item.expense.totalAmountMinor, currency),
                     fontSize = 16.sp
                 )
-                Row {
+                if (canEdit) Row {
                     IconButton(onClick = onEdit, modifier = Modifier.size(36.dp)) {
                         Icon(
                             imageVector = Icons.Filled.Edit,
@@ -1006,6 +1100,44 @@ private fun ConflictHistoryCard(
                     }
                 }
             }
+        }
+    }
+}
+
+@Composable
+private fun SpendingBreakdownCard(categorySpend: List<CategorySpend>, currency: String) {
+    val ondaColors = LocalOndaColors.current
+    EditorialCard(contentPadding = 18.dp, modifier = Modifier.testTag("group_spending_breakdown")) {
+        Text(text = "Where the money went", style = MaterialTheme.typography.titleSmall)
+        Spacer(modifier = Modifier.height(10.dp))
+        categorySpend.take(6).forEach { spend ->
+            val label = runCatching { ExpenseCategory.valueOf(spend.category).label }.getOrDefault(spend.category)
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = "$label · ${spend.billCount}",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                Text(
+                    text = CurrencyFormatter.format(spend.totalMinor, currency),
+                    style = MaterialTheme.typography.labelLarge
+                )
+            }
+            Spacer(modifier = Modifier.height(4.dp))
+            LinearProgressIndicator(
+                progress = { spend.fraction },
+                color = ondaColors.brandTerracotta,
+                trackColor = MaterialTheme.colorScheme.surfaceVariant,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(6.dp)
+                    .clip(RoundedCornerShape(3.dp))
+            )
+            Spacer(modifier = Modifier.height(10.dp))
         }
     }
 }
