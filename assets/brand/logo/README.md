@@ -47,4 +47,4 @@ At small sizes the regular gap closes up and the o's read as plain rings. The sm
 
 - 108 dp adaptive canvas; the wordmark is 60 dp wide, inside the 66 dp safe circle, so no launcher mask (circle, squircle, teardrop) clips it.
 - Background is Night `#07080A`. The themed icon uses the same shapes in one colour; Android tints it.
-- **Known limit:** on a 48 dp launcher icon the wordmark is about 7 dp tall, and at favicon sizes (16–32 px) it is unreadable. See PLAN Phase 4 for the open decision.
+- **Decided (2026-12-08):** the icon is the same one-line "bonton" wordmark at every size, launcher and favicons included. It is small on a 48 dp launcher icon (about 7 dp tall); this was accepted. No stacked or lettermark variant.
