@@ -7,7 +7,8 @@ import { createD1 } from "./d1-shim.ts";
 const schemaPath = fileURLToPath(new URL("../schema.sql", import.meta.url));
 const migrationPath = fileURLToPath(new URL("../migrations/0002_auth_and_rate_limits.sql", import.meta.url));
 
-const GROUP_SECRET = "a1b2c3d4e5f60718293a4b5c6d7e8f90a1b2c3d4e5f60718293a4b5c6d7e8f90";
+// Dummy, low-entropy test value — not a real credential.
+const GROUP_SECRET = "test-group-secret-not-real";
 const GROUP_ID = "grp_test123";
 
 function makeEnv(overrides: Partial<Env> = {}): Env {
@@ -192,6 +193,7 @@ test("v1 -> v2 migration applies cleanly on top of a v1 database", async () => {
 });
 
 test("cross-language vector: Kotlin client and Worker agree on signatures", async () => {
+  // Public test vector (HMAC of the literal string "secret"), not a credential.
   // Same vector is asserted in app/src/test/.../CloudflareRequestSignerTest.kt
   const token = await authTokenFor("secret");
   const sig = await signRequest(token, "POST", "/v1/groups/g1/sync", "1700000000000", "{}");
